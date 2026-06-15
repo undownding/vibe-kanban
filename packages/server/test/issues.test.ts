@@ -40,7 +40,7 @@ describe("issues", () => {
 
   it("accepts the blocked and wait_for_merge statuses", async () => {
     const { postJson } = makeTestApp();
-    for (const status of ["blocked", "wait_for_merge"] as const) {
+    for (const status of ["in_review", "blocked", "wait_for_merge"] as const) {
       const res = await postJson("/api/issues", { title: status, status });
       expect(res.status).toBe(201);
       expect((await res.json()).status).toBe(status);

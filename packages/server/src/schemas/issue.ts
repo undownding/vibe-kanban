@@ -3,7 +3,7 @@ import { UrlsSchema, PaginationQuery } from "./common.ts";
 
 /** Kanban board columns. */
 export const IssueStatusSchema = z
-  .enum(["todo", "in_progress", "blocked", "wait_for_merge", "done"])
+  .enum(["todo", "in_progress", "in_review", "blocked", "wait_for_merge", "done"])
   .openapi("IssueStatus", { example: "todo" });
 
 export type IssueStatus = z.infer<typeof IssueStatusSchema>;
