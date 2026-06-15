@@ -1,0 +1,14 @@
+{
+  "name": "@vibe-kanban/client",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "hono": "^4.9.0"
+  },
+  "devDependencies": {
+    "@vibe-kanban/server": "workspace:*"
+  }
+}

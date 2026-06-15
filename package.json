@@ -1,0 +1,26 @@
+{
+  "name": "vibe-kanban",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "server": "bun run --cwd packages/server src/index.ts",
+    "web:dev": "bun --bun --cwd apps/web next dev",
+    "web:build": "bun --bun --cwd apps/web next build",
+    "web:start": "bun --bun --cwd apps/web next start",
+    "build": "bun --bun --cwd apps/web next build",
+    "deploy": "bun run build && pm2 startOrReload ecosystem.config.cjs && pm2 save",
+    "pm2:logs": "pm2 logs vibe-kanban",
+    "pm2:stop": "pm2 stop vibe-kanban",
+    "pm2:delete": "pm2 delete vibe-kanban"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.2"
+  }
+}
