@@ -85,3 +85,8 @@ export function createApp(db: Database, config: Config = loadConfig()) {
 
 /** App type used by the RPC client (`hc<AppType>`). */
 export type AppType = ReturnType<typeof createApp>;
+
+// Re-export domain types so consumers (client, web UI) get them from one place.
+export type { Issue, IssueStatus } from "./schemas/issue.ts";
+export type { Comment } from "./schemas/comment.ts";
+export type { IssueHistory, IssueHistoryType } from "./schemas/history.ts";

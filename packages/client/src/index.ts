@@ -6,6 +6,8 @@ export interface KanbanClientOptions {
   baseUrl: string;
   /** System-level API key sent as a Bearer token. */
   apiKey: string;
+  /** Custom fetch implementation (e.g. to force `cache: "no-store"` on the server). */
+  fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 }
 
 /**
@@ -16,9 +18,10 @@ export interface KanbanClientOptions {
  * const res = await client.api.issues.$post({ json: { title: "Hello" } });
  * const issue = await res.json();
  */
-export function createKanbanClient({ baseUrl, apiKey }: KanbanClientOptions) {
+export function createKanbanClient({ baseUrl, apiKey, fetch: customFetch }: KanbanClientOptions) {
   return hc<AppType>(baseUrl, {
     headers: { Authorization: `Bearer ${apiKey}` },
+    ...(customFetch ? { fetch: customFetch } : {}),
   });
 }
 

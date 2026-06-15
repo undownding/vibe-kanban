@@ -1,27 +1,64 @@
 const path = require("node:path");
+const fs = require("node:fs");
 
-// Run the unified app (Next.js serving the Hono API) under the Bun runtime,
-// because the API uses bun:sqlite which is only available with `bun --bun`.
+// Single source of truth for secrets: apps/web/.env.local (gitignored).
+function loadEnvLocal() {
+  const file = path.join(__dirname, "apps/web/.env.local");
+  const env = {};
+  if (fs.existsSync(file)) {
+    for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq === -1) continue;
+      env[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
+    }
+  }
+  return env;
+}
+
+const local = loadEnvLocal();
+const API_KEY = process.env.API_KEY || local.API_KEY;
+const ISSUE_KEY_PREFIX = process.env.ISSUE_KEY_PREFIX || local.ISSUE_KEY_PREFIX || "TASK";
+const DATABASE_PATH = process.env.DATABASE_PATH || path.join(__dirname, "data", "kanban.db");
+const API_PORT = "8001";
+const WEB_PORT = "8080";
+
 module.exports = {
   apps: [
     {
-      name: "vibe-kanban",
-      cwd: path.join(__dirname, "apps/web"),
-      // pm2 invokes: bun --bun ./node_modules/next/dist/bin/next start -p 8080
+      // Hono API — runs under Bun for bun:sqlite. Internal-only (8001).
+      name: "vibe-kanban-api",
+      cwd: __dirname,
       interpreter: "/home/undownding/.bun/bin/bun",
-      interpreter_args: "--bun",
-      script: "./node_modules/next/dist/bin/next",
-      args: "start -p 8080",
+      script: "./packages/server/src/index.ts",
       exec_mode: "fork",
       instances: 1,
       autorestart: true,
       env: {
         NODE_ENV: "production",
-        PORT: "8080",
-        // API_KEY (and other secrets) are loaded from apps/web/.env.local by
-        // Next.js — intentionally not set here so no secret lives in the repo.
-        // Persist the sqlite db at the repo root, independent of cwd.
-        DATABASE_PATH: process.env.DATABASE_PATH || path.join(__dirname, "data", "kanban.db"),
+        PORT: API_PORT,
+        API_KEY,
+        ISSUE_KEY_PREFIX,
+        DATABASE_PATH,
+      },
+    },
+    {
+      // Next.js UI — runs on Node (Tailwind/PostCSS). Public on 8080, proxies
+      // /api and /openapi.json to the API service.
+      name: "vibe-kanban-web",
+      cwd: path.join(__dirname, "apps/web"),
+      script: "./node_modules/next/dist/bin/next",
+      args: `start -H 0.0.0.0 -p ${WEB_PORT}`,
+      exec_mode: "fork",
+      instances: 1,
+      autorestart: true,
+      env: {
+        NODE_ENV: "production",
+        PORT: WEB_PORT,
+        API_KEY,
+        API_ORIGIN: `http://localhost:${API_PORT}`,
+        INTERNAL_API_URL: `http://localhost:${API_PORT}`,
       },
     },
   ],

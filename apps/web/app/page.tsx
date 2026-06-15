@@ -1,13 +1,28 @@
-export default function Home() {
+import { listIssues } from "../lib/api";
+import { STATUS_ORDER } from "../lib/status";
+import { Board, type BoardGroup } from "../components/board";
+import { CreateIssueForm } from "../components/create-issue-form";
+
+export const dynamic = "force-dynamic";
+
+export default async function BoardPage() {
+  const issues = await listIssues();
+
+  const groups: BoardGroup[] = STATUS_ORDER.map((status) => ({
+    status,
+    issues: issues.filter((i) => i.status === status),
+  }));
+
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: "2rem", maxWidth: 640 }}>
-      <h1>Vibe Kanban</h1>
-      <p>The API is mounted at <code>/api</code>. The frontend UI is coming in a later stage.</p>
-      <ul>
-        <li><a href="/api/ui">Swagger UI</a></li>
-        <li><a href="/openapi.json">OpenAPI spec</a></li>
-        <li><a href="/api/health">Health check</a></li>
-      </ul>
-    </main>
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold">Board</h1>
+          <p className="text-sm text-gray-500">{issues.length} issues</p>
+        </div>
+        <CreateIssueForm />
+      </div>
+      <Board groups={groups} />
+    </div>
   );
 }

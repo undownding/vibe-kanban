@@ -1,10 +1,11 @@
 # Vibe Kanban
 
-A JIRA-style kanban backend built with **Bun + Hono + OpenAPI + bun:sqlite**, served through a **Next.js 16** app, with a fully typed RPC client. Issues use JIRA-style keys (`TASK-1`), support comments and a change history, and the whole thing deploys as a single app.
+A JIRA-style kanban app built with **Bun + Hono + OpenAPI + bun:sqlite** for the API and a **Next.js 16** UI. Issues use JIRA-style keys (`TASK-1`), support comments and a change history.
 
 ## Features
 
-- **Issues** — full CRUD with JIRA-style keys (`<PREFIX>-<n>`, prefix configurable), markdown body, optional URLs, and a kanban `status` (`todo`, `in_progress`, `blocked`, `wait_for_merge`, `done`).
+- **Board UI** — JIRA-style grouped list: issues under collapsible status sections; click a row for the detail page. Create/edit issues, change status, add/delete comments, view history. Built with Next.js + Tailwind; the API key stays server-side (Server Components + Server Actions).
+- **Issues** — full CRUD with JIRA-style keys (`<PREFIX>-<n>`, prefix configurable), markdown body, optional URLs, and a kanban `status` (`todo`, `in_progress`, `in_review`, `blocked`, `wait_for_merge`, `done`).
 - **Comments** — nested under issues; same fields as issues but `title` is optional. Cascade-deleted with their issue.
 - **History** — per-issue audit log: title/status changes record before→after values; body changes record only that they happened (timestamp). Cascade-deleted with the issue.
 - **Auth** — single system-level API key (no login/registration yet), sent as `Authorization: Bearer <key>` or `x-api-key`.
@@ -16,24 +17,23 @@ A JIRA-style kanban backend built with **Bun + Hono + OpenAPI + bun:sqlite**, se
 
 | Layer | Choice |
 | --- | --- |
-| Runtime | Bun |
+| API runtime | Bun (`bun:sqlite`) |
 | API framework | Hono + `@hono/zod-openapi` |
-| Database | `bun:sqlite` |
-| Frontend host | Next.js 16 (mounts the Hono app via `hono/vercel`) |
+| UI | Next.js 16 + Tailwind CSS v4 (Node runtime) |
 | Client | Hono RPC (`hc`) |
 | Process manager | pm2 |
 
-> **Note:** `bun:sqlite` is only available in the Bun runtime, so the Next.js app must be run with `bun --bun next ...`.
+> **Architecture:** the API runs as a standalone **Bun** service (needs `bun:sqlite`); the Next.js UI runs on **Node** (needs Tailwind/PostCSS) and proxies `/api` + `/openapi.json` to the API, so the browser sees one origin. They cannot share one process because `bun --bun next` and Turbopack's PostCSS worker are incompatible.
 
 ## Project structure
 
 ```
 packages/
-  server/   @vibe-kanban/server — Hono + zod-openapi + bun:sqlite (createApp factory, AppType)
+  server/   @vibe-kanban/server — Hono + zod-openapi + bun:sqlite (createApp factory, AppType, Bun.serve)
   client/   @vibe-kanban/client — createKanbanClient wrapping hc<AppType>
 apps/
-  web/      Next.js 16 — mounts the Hono backend at /api/[[...route]]
-ecosystem.config.cjs   pm2 deployment config
+  web/      Next.js 16 UI (Tailwind) — board + detail pages, proxies /api to the Bun service
+ecosystem.config.cjs   pm2 config (two apps: vibe-kanban-api on :8001, vibe-kanban-web on :8080)
 ```
 
 ## Getting started
@@ -48,9 +48,14 @@ cp .env.example apps/web/.env.local
 
 ### Develop
 
+Run the two services in separate terminals:
+
 ```bash
-bun run web:dev        # Next.js dev server (http://localhost:3000), API under /api
+bun run api            # Bun: Hono API on http://localhost:8001
+bun run web:dev        # Node: Next.js UI on http://localhost:8080 (proxies /api to :8001)
 ```
+
+Open http://localhost:8080. Both read `API_KEY` (and `INTERNAL_API_URL`) from `apps/web/.env.local`.
 
 ### Test
 
@@ -58,22 +63,16 @@ bun run web:dev        # Next.js dev server (http://localhost:3000), API under /
 bun test               # e2e tests, in-memory sqlite
 ```
 
-### Run the API standalone (without Next.js)
-
-```bash
-API_KEY=<key> bun run server   # Bun.serve on PORT (default 3001)
-```
-
 ## Build & deploy (pm2)
 
-The unified app (Next.js serving the Hono API) is deployed with pm2 on port **8080**.
+Deployed with pm2 as two apps — `vibe-kanban-api` (Bun, port **8001**) and `vibe-kanban-web` (Node/Next.js, port **8080**, public).
 
 ```bash
-bun run build          # next build
+bun run build          # next build (Node)
 bun run deploy         # build + pm2 startOrReload + pm2 save
 ```
 
-`ecosystem.config.cjs` runs `bun --bun next start -p 8080` and persists the sqlite db at `./data/kanban.db`. The `API_KEY` is **not** in the pm2 config — it is loaded from `apps/web/.env.local` by Next.js.
+`ecosystem.config.cjs` reads `API_KEY` from `apps/web/.env.local` (no secret in the repo), injects it into both apps, and persists the sqlite db at `./data/kanban.db`.
 
 Helper scripts: `bun run pm2:logs`, `bun run pm2:stop`, `bun run pm2:delete`.
 
@@ -83,10 +82,12 @@ Set via environment / `apps/web/.env.local`:
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `API_KEY` | **yes** | — | System API key for all data routes. App fails to start without it. |
+| `API_KEY` | **yes** | — | System API key for all data routes. Both services fail to start without it. |
 | `ISSUE_KEY_PREFIX` | no | `TASK` | Issue key prefix, e.g. `TASK-1`. |
-| `DATABASE_PATH` | no | `./data/kanban.db` | sqlite file path (`:memory:` for ephemeral). |
-| `PORT` | no | `3001` (standalone) | Port for the standalone server. |
+| `DATABASE_PATH` | no | `./data/kanban.db` | sqlite file path for the API service (`:memory:` for ephemeral). |
+| `PORT` | no | `3001` | Port for the API service (`bun run api` sets `8001`). |
+| `INTERNAL_API_URL` | no | same-origin | Where the Next.js server reaches the API (e.g. `http://localhost:8001`). |
+| `API_ORIGIN` | no | `http://localhost:8001` | Upstream the Next.js `/api` rewrite proxies to. |
 
 ## API
 
@@ -130,4 +131,4 @@ const issue = await res.json();
 
 ## Roadmap
 
-Out of scope in this stage: login/registration & multi-user, issue assignment, and the full Next.js kanban UI (currently a placeholder page + mounted backend).
+Out of scope so far: login/registration & multi-user, and issue assignment.

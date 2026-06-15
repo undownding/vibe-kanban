@@ -14,6 +14,6 @@ export const UrlsSchema = z
 
 /** Pagination query shared by list endpoints. */
 export const PaginationQuery = z.object({
-  limit: z.coerce.number().int().min(1).max(100).optional().openapi({ example: 20 }),
+  limit: z.coerce.number().int().min(1).max(500).optional().openapi({ example: 20 }),
   offset: z.coerce.number().int().min(0).optional().openapi({ example: 0 }),
 });
